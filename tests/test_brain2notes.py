@@ -688,3 +688,34 @@ def test_plan_merge_redating_is_a_fixed_point():
     fleshed = {"my-essay": garden_note("my-essay", "My Essay", brain_id=ESSAY, text=first)}
     second = plan_merge(brain, fleshed, "public", today="2026-09-30").writes["my-essay.md"]
     assert second == first, "a note redated once should not be redated again by later syncs"
+
+
+API_IMAGE = "http://localhost:11522/api/notes-images/brain-1/eyJhbGciOi.eyJuYW1laWQi.sig/888523ad.png"
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (f"![]({API_IMAGE})", "![](../static/brain/my-essay/888523ad.png)"),
+        (
+            f"![a]({API_IMAGE})\n![b]({API_IMAGE.replace('888523ad', '9b93ba43')})",
+            "![a](../static/brain/my-essay/888523ad.png)\n![b](../static/brain/my-essay/9b93ba43.png)",
+        ),
+    ],
+    ids=["single", "adjacent lines"],
+)
+def test_rewrite_image_paths_localizes_api_images_without_a_download(body, expected):
+    assert rewrite_image_paths(body, "my-essay", ()) == expected, (
+        "TheBrain API image URLs should always become static/brain/<slug>/ paths, downloaded or not"
+    )
+
+
+def test_render_never_leaks_api_image_urls_when_the_download_failed():
+    notes = {ESSAY: BrainNote("md", f"intro\n\n![]({API_IMAGE})")}
+    rendered = plan_merge(snapshot(notes, images={}), {}, "public").writes["my-essay.md"]
+    assert "(../static/brain/my-essay/888523ad.png)" in rendered, (
+        "a note whose image failed to download should still link the local static copy"
+    )
+    assert "localhost" not in rendered and "eyJ" not in rendered, (
+        "rendered notes must never carry TheBrain's local URL or its access token"
+    )

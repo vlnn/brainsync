@@ -11,7 +11,7 @@ from markdownify import markdownify
 
 from brainsync.brainread import KIND_NORMAL, KIND_TAG, BrainSnapshot, BrainThought
 from brainsync.api import ApiClient, load_config
-from brainsync.sources import ApiSource, BrainSource, BrzSource
+from brainsync.sources import NOTES_IMAGE_URL, ApiSource, BrainSource, BrzSource
 from brainsync.brainzip import brain_url, long_guid
 from brainsync.crawl import http_fetch
 from brainsync.garden import GardenNote, load_garden_or_exit, parse_frontmatter, pull_site, slugify
@@ -140,9 +140,14 @@ def related_section(snapshot: BrainSnapshot, thought: BrainThought, slugs: dict[
     return "## Related\n\n" + "\n".join(lines) + "\n" if lines else ""
 
 
+def static_image_path(slug: str, name: str) -> str:
+    return f"../static/brain/{slug}/{name}"
+
+
 def rewrite_image_paths(body: str, slug: str, image_names: tuple[str, ...]) -> str:
+    body = NOTES_IMAGE_URL.sub(lambda match: f"({static_image_path(slug, match.group(2))})", body)
     for name in image_names:
-        body = re.sub(rf"\(\S*{re.escape(name)}\)", f"(../static/brain/{slug}/{name})", body)
+        body = re.sub(rf"\(\S*{re.escape(name)}\)", f"({static_image_path(slug, name)})", body)
     return body
 
 
