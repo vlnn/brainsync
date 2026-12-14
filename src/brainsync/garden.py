@@ -67,16 +67,44 @@ def _org_keywords(text: str) -> dict[str, str]:
     return {key.lower(): value.strip() for key, value in ORG_KEYWORD.findall(text)}
 
 
+class NoteEncodingError(ValueError):
+    def __init__(self, problems: list[str]):
+        super().__init__("notes are not valid UTF-8 — re-save them as UTF-8: " + "; ".join(problems))
+
+
+def _decoding_problem(path: Path) -> str | None:
+    try:
+        path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        return f"{path.name} (byte 0x{error.object[error.start]:02x} at offset {error.start})"
+    return None
+
+
 def parse_note(path: Path) -> GardenNote:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     meta = parse_frontmatter(text) if path.suffix == ".md" else _org_keywords(text)
     title = meta.get("title") or (_md_title(text) if path.suffix == ".md" else "") or path.stem
     return GardenNote(slug=path.stem, format=path.suffix.lstrip("."), title=title, brain_id=meta.get("brain-id", ""), text=text)
 
 
+def note_paths(notes_dir: Path) -> list[Path]:
+    return sorted(
+        path for path in notes_dir.iterdir() if path.suffix in NOTE_SUFFIXES and not path.name.startswith(".")
+    )
+
+
 def load_garden(notes_dir: Path) -> dict[str, GardenNote]:
-    paths = sorted(path for path in notes_dir.iterdir() if path.suffix in NOTE_SUFFIXES)
+    paths = note_paths(notes_dir)
+    if problems := [problem for path in paths if (problem := _decoding_problem(path))]:
+        raise NoteEncodingError(problems)
     return {path.stem: parse_note(path) for path in paths}
+
+
+def load_garden_or_exit(notes_dir: Path) -> dict[str, GardenNote]:
+    try:
+        return load_garden(notes_dir)
+    except NoteEncodingError as error:
+        raise SystemExit(str(error))
 
 
 def _fetch_note(base_url: str, slug: str, fetch: Fetcher) -> tuple[str, str] | None:
@@ -91,7 +119,7 @@ def _fetch_note(base_url: str, slug: str, fetch: Fetcher) -> tuple[str, str] | N
 def pull_site(base_url: str, notes_dir: Path, fetch: Fetcher) -> list[str]:
     base_url = base_url.rstrip("/")
     index = json.loads(fetch(f"{base_url}/index.json"))
-    existing = {path.stem for path in notes_dir.iterdir() if path.suffix in NOTE_SUFFIXES}
+    existing = {path.stem for path in note_paths(notes_dir)}
     pulled = []
     for slug in sorted(set(index) - existing):
         if found := _fetch_note(base_url, slug, fetch):

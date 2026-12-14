@@ -20,7 +20,7 @@ from brainsync.brain2notes import (
     with_date,
     write_images,
 )
-from brainsync.garden import load_garden
+from brainsync.garden import load_garden_or_exit
 from brainsync.sources import ApiSource
 from brainsync.garden import parse_frontmatter
 
@@ -201,7 +201,7 @@ def main() -> None:
         snapshot = source.snapshot(args.tag)
     except requests.HTTPError as error:
         raise SystemExit(str(error))
-    merge = plan_merge(snapshot, load_garden(args.notes_dir), args.tag, adopt=args.adopt_all)
+    merge = plan_merge(snapshot, load_garden_or_exit(args.notes_dir), args.tag, adopt=args.adopt_all)
     pairs = [
         pair
         for pair in build_pairs(merge.writes, merge.orphans, args.notes_dir)

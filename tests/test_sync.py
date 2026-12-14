@@ -291,6 +291,19 @@ def test_sync_main_requires_a_git_repo(tmp_path, monkeypatch, mocker):
         main()
 
 
+def test_sync_main_exits_cleanly_naming_a_non_utf8_note(repo, monkeypatch, synced_world):
+    from brainsync.sync import main
+
+    client, _, _ = synced_world
+    (repo / "notes" / "latin.md").write_bytes("# 20° outside".encode("cp1252"))
+    monkeypatch.setattr("sys.argv", sync_argv(repo))
+
+    with pytest.raises(SystemExit, match="latin.md"):
+        main()
+
+    client.update_note_markdown.assert_not_called(), "an undecodable garden must never reach the brain"
+
+
 def test_execute_plan_writes_images_for_pulled_notes(repo, mocker):
     from brainsync.sync import execute_plan
     from brainsync.brain2notes import MergePlan

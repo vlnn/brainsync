@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from brainsync.garden import load_garden, parse_note, pull_site, slugify
+from brainsync.garden import NoteEncodingError, load_garden, parse_note, pull_site, slugify
 
 
 @pytest.mark.parametrize(
@@ -106,3 +106,38 @@ def test_parse_note_carries_the_raw_text(tmp_path):
     assert parse_note(path).text == path.read_text(), (
         "parse_note should keep the raw text so pulls can merge frontmatter against it"
     )
+
+
+def test_load_garden_names_every_note_that_is_not_utf8(tmp_path):
+    (tmp_path / "good.md").write_text("# Good", encoding="utf-8")
+    (tmp_path / "degrees.md").write_bytes("---\ntitle: 20°\n---\n".encode("cp1252"))
+    (tmp_path / "cyrillic.org").write_bytes("#+title: Теплиця".encode("cp1251"))
+
+    with pytest.raises(NoteEncodingError) as raised:
+        load_garden(tmp_path)
+
+    message = str(raised.value)
+    assert "cyrillic.org" in message and "degrees.md" in message, (
+        "load_garden should name every undecodable note, not just the first"
+    )
+    assert "good.md" not in message, "load_garden should not blame notes that decode fine"
+    assert "0xb0 at offset 13" in message, "the error should point at the offending byte"
+
+
+def test_load_garden_reads_utf8_regardless_of_locale(tmp_path, mocker):
+    (tmp_path / "uk.md").write_text("# Теплиця", encoding="utf-8")
+    mocker.patch("locale.getpreferredencoding", return_value="cp1252")
+    assert load_garden(tmp_path)["uk"].title == "Теплиця", "notes should always be read as UTF-8"
+
+
+APPLEDOUBLE = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        \x00\x02\x00\x00\x00\x09\x00\x00\x00\x32\x00\x00\x00\xb0"
+
+
+def test_load_garden_ignores_hidden_files(tmp_path):
+    (tmp_path / "note.md").write_text("# Note")
+    (tmp_path / "._note.md").write_bytes(APPLEDOUBLE)
+    (tmp_path / ".draft.org").write_text("#+title: Hidden")
+    assert set(load_garden(tmp_path)) == {"note"}, (
+        "load_garden should skip dotfiles such as macOS ._ AppleDouble files"
+    )
+

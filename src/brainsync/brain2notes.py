@@ -14,7 +14,7 @@ from brainsync.api import ApiClient, load_config
 from brainsync.sources import ApiSource, BrainSource, BrzSource
 from brainsync.brainzip import brain_url, long_guid
 from brainsync.crawl import http_fetch
-from brainsync.garden import GardenNote, load_garden, parse_frontmatter, pull_site, slugify
+from brainsync.garden import GardenNote, load_garden_or_exit, parse_frontmatter, pull_site, slugify
 
 BRAIN_LINK = re.compile(r"\[([^\]]*)\]\((brain://[^)\s]+)\)")
 MD_NOTE_LINK = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)/:\s]+)\.md\)")
@@ -398,7 +398,7 @@ def main() -> None:
         snapshot = source.snapshot(args.tag)
     except requests.HTTPError as error:
         raise SystemExit(str(error))
-    plan = plan_merge(snapshot, load_garden(args.notes_dir), args.tag)
+    plan = plan_merge(snapshot, load_garden_or_exit(args.notes_dir), args.tag)
     print(report(plan, args.prune) or "nothing to do")
     if args.dry_run:
         return
